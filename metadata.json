@@ -1,0 +1,6 @@
+{
+  "name": "RoK Macro",
+  "description": "Công cụ ghi nhận, soạn thảo và chạy thử kịch bản thao tác tự động (Record, Manual, Combination) cho Rise of Kingdoms.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Quyền hiển thị thanh điều khiển nổi trên game (tùy chọn dự phòng bên cạnh TYPE_ACCESSIBILITY_OVERLAY) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Khai báo gói mục tiêu cụ thể (KHÔNG dùng QUERY_ALL_PACKAGES) -->
+    <queries>
+        <!-- Rise of Kingdoms - Gamota (Việt Nam) -->
+        <package android:name="com.rok.gp.vn" />
+        <!-- Rise of Kingdoms: Lost Crusade (Quốc tế) -->
+        <package android:name="com.lilithgame.roc.gp" />
+    </queries>
+
+    <application
+        android:name=".RokMacroApp"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:resizeableActivity="true"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.RokMacro">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:screenOrientation="fullUser"
+            android:theme="@style/Theme.RokMacro"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Tasker / MacroDroid Intent trigger -->
+            <intent-filter>
+                <action android:name="com.aistudio.rokmacro.ACTION_RUN_MACRO" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Dịch vụ Trợ năng thực hiện chạm/vuốt thật và thanh nổi ghi không giới hạn -->
+        <service
+            android:name=".service.RokAccessibilityService"
+            android:exported="false"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+    </application>
+
+</manifest>

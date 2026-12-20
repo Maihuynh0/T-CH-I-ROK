@@ -1,0 +1,46 @@
+<resources>
+    <string name="app_name">RoK Macro</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Trang chủ</string>
+    <string name="nav_scripts">Kịch bản</string>
+    <string name="nav_combinations">Kết hợp</string>
+    <string name="nav_settings">Cài đặt</string>
+
+    <!-- Engine Status Banner -->
+    <string name="badge_compliant_mode">Chạm thật · AccessibilityService</string>
+    <string name="accessibility_service_label">RoK Macro Tự động chạm</string>
+    <string name="accessibility_service_description">Cho phép RoK Macro hiển thị thanh điều khiển nổi trên trò chơi, ghi lại thao tác chạm/vuốt với thời gian không giới hạn và tự động phát lại kịch bản Rise of Kingdoms.</string>
+    <string name="compliance_title">Cơ chế chạm màn hình thật</string>
+    <string name="compliance_desc">Bật Dịch vụ Trợ năng cho RoK Macro để chạm, nhấn giữ, vuốt và chạy chuỗi kịch bản trực tiếp trên Rise of Kingdoms với thời gian ghi không giới hạn.</string>
+
+    <!-- Actions -->
+    <string name="action_record">Ghi thao tác</string>
+    <string name="action_manual">Đặt thủ công</string>
+    <string name="action_combine">Ghép chuỗi</string>
+    <string name="action_run">Chạy thử</string>
+    <string name="action_edit">Chỉnh sửa</string>
+    <string name="action_delete">Xóa</string>
+    <string name="action_duplicate">Nhân bản</string>
+    <string name="action_save">Lưu</string>
+    <string name="action_cancel">Hủy</string>
+    <string name="action_back">Quay lại</string>
+    <string name="action_import_screenshot">Chọn ảnh game</string>
+    <string name="action_reset_canvas">Ảnh mặc định</string>
+    <string name="action_share_json">Chia sẻ JSON</string>
+    <string name="action_import_json">Nhập JSON</string>
+    <string name="action_copy_intent">Sao chép lệnh Intent</string>
+
+    <!-- Common Descriptions -->
+    <string name="cd_hero_banner">Hình nền bản đồ chiến thuật vương quốc</string>
+    <string name="cd_canvas_map">Bản đồ hiệu chỉnh tọa độ thao tác</string>
+    <string name="cd_empty_scripts">Minh họa chưa có kịch bản</string>
+    <string name="cd_play_pause">Phát hoặc tạm dừng kịch bản</string>
+    <string name="cd_stop">Dừng kịch bản</string>
+    <string name="cd_record_toggle">Bật hoặc tắt ghi thao tác</string>
+    <string name="cd_add_tap">Thêm điểm chạm</string>
+    <string name="cd_add_swipe">Thêm thao tác vuốt</string>
+    <string name="cd_add_system">Thêm hành động hệ thống</string>
+    <string name="cd_canvas_settings">Cài đặt tốc độ và vòng lặp</string>
+    <string name="cd_collapse_bar">Thu gọn hoặc mở rộng thanh điều khiển</string>
+</resources>

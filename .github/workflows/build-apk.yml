@@ -24,17 +24,26 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK 37 & Build Tools
+      - name: Prepare Android SDK (dùng SDK có sẵn trên ubuntu-latest)
         run: |
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;36.0.0" || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKM="$(which sdkmanager 2>/dev/null || find "$SDK_DIR" -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          echo "SDK_DIR=$SDK_DIR"
+          echo "SDKM=$SDKM"
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+            "$SDKM" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
+            "$SDKM" "platform-tools" "platforms;android-37" "build-tools;36.0.0" || \
+            "$SDKM" "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+          fi
+          ls -la "$SDK_DIR/platforms" "$SDK_DIR/build-tools" || true
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Prepare debug keystore and env file
         run: |
@@ -56,14 +65,28 @@ jobs:
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
-          rm -f local.properties
+          echo "Wrapper files:"
+          ls -la gradle/wrapper || true
 
       - name: Build Debug APK
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace \
+          set -o pipefail
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x gradlew
+            GRADLE_CMD="./gradlew"
+          else
+            echo "gradle-wrapper.jar không có, dùng trực tiếp Gradle 9.3.1"
+            GRADLE_CMD="gradle"
+          fi
+          "$GRADLE_CMD" :app:assembleDebug --no-daemon --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" \
-            -Dorg.gradle.workers.max=2
+            -Dorg.gradle.workers.max=2 2>&1 | tee build_log.txt || {
+              echo "### ❌ Chi tiết lỗi build" >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              tail -n 60 build_log.txt >> "$GITHUB_STEP_SUMMARY"
+              echo '```' >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            }
 
       - name: Prepare APK file
         run: |

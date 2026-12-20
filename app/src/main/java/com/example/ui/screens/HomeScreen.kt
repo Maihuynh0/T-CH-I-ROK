@@ -165,9 +165,9 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ModeLaunchCard(
-                        title = "Ghi thao tác",
-                        subtitle = "Record",
-                        description = "Lưu chạm, nhấn giữ, vuốt & thời gian thực.",
+                        title = "Ghi trong game",
+                        subtitle = "Record · Vô hạn",
+                        description = "Ghi trực tiếp trên RoK, không giới hạn thời gian.",
                         icon = Icons.Default.FiberManualRecord,
                         accent = accents.danger,
                         containerColor = accents.dangerContainer.copy(alpha = 0.45f),
@@ -474,7 +474,7 @@ private fun HeroCommandCard(
                         color = Color.White,
                     )
                     Text(
-                        text = "Ghi thao tác, đặt tọa độ chạm/vuốt và ghép chuỗi tự động cho Rise of Kingdoms.",
+                        text = "Ghi trực tiếp trong game, thu gọn thanh nổi, mở kho bản lưu và chỉnh thời gian bằng số.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFD6DEEC),
                         maxLines = 2,

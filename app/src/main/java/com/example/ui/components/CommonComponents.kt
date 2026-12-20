@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
@@ -43,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ScriptMode
@@ -331,8 +334,8 @@ fun CreateScriptModeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 DialogModeOptionCard(
-                    title = "Ghi thao tác (Record Mode)",
-                    subtitle = "Chạm, nhấn giữ hoặc vuốt trực tiếp trên màn hình để lưu lại kèm đúng độ trễ.",
+                    title = "Ghi trực tiếp trong game",
+                    subtitle = "Mở thanh điều khiển nổi trên RoK để ghi thao tác thật, không giới hạn thời gian.",
                     icon = Icons.Default.FiberManualRecord,
                     tint = accents.danger,
                     onClick = { onSelectMode(ScriptMode.RECORD) },
@@ -474,6 +477,121 @@ fun ImportJsonDialog(
                 Text("Hủy")
             }
         },
+    )
+}
+
+@Composable
+fun NumericLongField(
+    label: String,
+    value: Long,
+    onValueChange: (Long) -> Unit,
+    suffix: String = "ms",
+    minValue: Long = 0L,
+    maxValue: Long = Long.MAX_VALUE,
+    modifier: Modifier = Modifier,
+    testTag: String? = null,
+) {
+    var text by remember { mutableStateOf(value.toString()) }
+    LaunchedEffect(value) {
+        if (text.toLongOrNull() != value) {
+            text = value.toString()
+        }
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { raw ->
+            val filtered = raw.filter { it.isDigit() }
+            text = filtered
+            filtered.toLongOrNull()?.let { parsed ->
+                onValueChange(parsed.coerceIn(minValue, maxValue))
+            }
+        },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        suffix = if (suffix.isNotEmpty()) { { Text(suffix, style = MonoCoordStyle) } } else null,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        textStyle = MonoCoordStyle.copy(
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        modifier = if (testTag != null) modifier.testTag(testTag) else modifier,
+    )
+}
+
+@Composable
+fun NumericIntField(
+    label: String,
+    value: Int,
+    onValueChange: (Int) -> Unit,
+    suffix: String = "",
+    minValue: Int = 0,
+    maxValue: Int = Int.MAX_VALUE,
+    modifier: Modifier = Modifier,
+    testTag: String? = null,
+) {
+    var text by remember { mutableStateOf(value.toString()) }
+    LaunchedEffect(value) {
+        if (text.toIntOrNull() != value) {
+            text = value.toString()
+        }
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { raw ->
+            val filtered = raw.filter { it.isDigit() }
+            text = filtered
+            filtered.toIntOrNull()?.let { parsed ->
+                onValueChange(parsed.coerceIn(minValue, maxValue))
+            }
+        },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        suffix = if (suffix.isNotEmpty()) { { Text(suffix, style = MonoCoordStyle) } } else null,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        textStyle = MonoCoordStyle.copy(
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        modifier = if (testTag != null) modifier.testTag(testTag) else modifier,
+    )
+}
+
+@Composable
+fun NumericFloatField(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    suffix: String = "x",
+    minValue: Float = 0.1f,
+    maxValue: Float = 10f,
+    modifier: Modifier = Modifier,
+    testTag: String? = null,
+) {
+    var text by remember { mutableStateOf(String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')) }
+    LaunchedEffect(value) {
+        val current = text.replace(',', '.').toFloatOrNull()
+        if (current == null || kotlin.math.abs(current - value) > 0.005f) {
+            text = String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+        }
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { raw ->
+            val cleaned = raw.filter { it.isDigit() || it == '.' || it == ',' }
+            text = cleaned
+            cleaned.replace(',', '.').toFloatOrNull()?.let { parsed ->
+                onValueChange(parsed.coerceIn(minValue, maxValue))
+            }
+        },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        suffix = if (suffix.isNotEmpty()) { { Text(suffix, style = MonoCoordStyle) } } else null,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        textStyle = MonoCoordStyle.copy(
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+        ),
+        modifier = if (testTag != null) modifier.testTag(testTag) else modifier,
     )
 }
 

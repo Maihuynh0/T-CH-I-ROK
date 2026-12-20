@@ -27,16 +27,20 @@ import androidx.compose.material.icons.outlined.AutoAwesomeMosaic
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -219,6 +223,15 @@ fun RokMacroRoot(viewModel: MacroViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showNeedAccessibilityDialog by remember { mutableStateOf(false) }
+
+    val triggerDirectInGameRecord: () -> Unit = {
+        if (overlayStatus.isServiceConnected) {
+            launchFloatingBarForRecord()
+        } else {
+            showNeedAccessibilityDialog = true
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -375,14 +388,8 @@ fun RokMacroRoot(viewModel: MacroViewModel) {
                                         },
                                         onOpenAccessibilitySettings = openAccessibilitySettings,
                                         onOpenOverlaySettings = openOverlaySettings,
-                                        onLaunchFloatingBar = launchFloatingBarForRecord,
-                                        onStartRecord = {
-                                            if (overlayStatus.isServiceConnected) {
-                                                launchFloatingBarForRecord()
-                                            } else {
-                                                viewModel.openNewScriptCanvas(ScriptMode.RECORD)
-                                            }
-                                        },
+                                        onLaunchFloatingBar = triggerDirectInGameRecord,
+                                        onStartRecord = triggerDirectInGameRecord,
                                         onStartManual = { viewModel.openNewScriptCanvas(ScriptMode.MANUAL) },
                                         onOpenCombinations = { viewModel.selectTab(MainTab.COMBINATIONS) },
                                         onRunScript = {
@@ -450,7 +457,7 @@ fun RokMacroRoot(viewModel: MacroViewModel) {
                                         serviceConnected = overlayStatus.isServiceConnected,
                                         onOpenAccessibilitySettings = openAccessibilitySettings,
                                         onOpenOverlaySettings = openOverlaySettings,
-                                        onLaunchFloatingBar = launchFloatingBarForRecord,
+                                        onLaunchFloatingBar = triggerDirectInGameRecord,
                                         onUpdateSettings = { viewModel.updateSettings(it) },
                                         onClearLogs = { viewModel.clearRunLogs() },
                                         onMessage = { viewModel.emitMessage(it) },
@@ -468,7 +475,11 @@ fun RokMacroRoot(viewModel: MacroViewModel) {
                 onDismiss = { showCreateDialog = false },
                 onSelectMode = { mode ->
                     showCreateDialog = false
-                    viewModel.openNewScriptCanvas(mode)
+                    if (mode == ScriptMode.RECORD) {
+                        triggerDirectInGameRecord()
+                    } else {
+                        viewModel.openNewScriptCanvas(mode)
+                    }
                 },
                 onImportJson = {
                     showCreateDialog = false
@@ -481,6 +492,48 @@ fun RokMacroRoot(viewModel: MacroViewModel) {
             ImportJsonDialog(
                 onDismiss = { showImportDialog = false },
                 onImport = { viewModel.importScriptJson(it) },
+            )
+        }
+
+        if (showNeedAccessibilityDialog) {
+            AlertDialog(
+                onDismissRequest = { showNeedAccessibilityDialog = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                title = { Text("Bật Trợ năng để ghi trong game") },
+                text = {
+                    Text(
+                        "Để ghi và chạm trực tiếp trên Rise of Kingdoms (không qua màn hình mô phỏng), " +
+                            "hãy bật dịch vụ \"RoK Macro Tự động chạm\" trong Cài đặt Trợ năng. " +
+                            "Sau khi bật xong, quay lại và bấm Bắt đầu ghi để mở thanh điều khiển nổi."
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showNeedAccessibilityDialog = false
+                            openAccessibilitySettings()
+                        },
+                        modifier = Modifier.testTag("dialog_open_accessibility_button"),
+                    ) {
+                        Text("Mở Trợ năng")
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        OutlinedButton(
+                            onClick = {
+                                showNeedAccessibilityDialog = false
+                                openOverlaySettings()
+                            },
+                            modifier = Modifier.padding(end = 6.dp),
+                        ) {
+                            Text("Quyền nổi")
+                        }
+                        TextButton(onClick = { showNeedAccessibilityDialog = false }) {
+                            Text("Đóng")
+                        }
+                    }
+                },
             )
         }
     }

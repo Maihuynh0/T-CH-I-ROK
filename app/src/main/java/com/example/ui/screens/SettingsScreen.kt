@@ -55,6 +55,9 @@ import com.example.data.RunLog
 import com.example.data.StopCondition
 import com.example.data.ThemeOption
 import com.example.ui.components.ComplianceInfoCard
+import com.example.ui.components.NumericFloatField
+import com.example.ui.components.NumericIntField
+import com.example.ui.components.NumericLongField
 import com.example.ui.components.formatDurationShort
 import com.example.ui.components.formatTimestamp
 import com.example.ui.theme.MonoCoordStyle
@@ -117,54 +120,108 @@ Target: Activity
         // Default timing & jitter
         item {
             SettingsCard(title = "Thông số chạm & chống lặp mặc định", icon = Icons.Default.Speed) {
-                Text(
-                    "Độ trễ giữa các điểm chạm: ${settings.defaultTapDelayMs}ms",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Slider(
-                    value = settings.defaultTapDelayMs.toFloat(),
-                    onValueChange = { onUpdateSettings(settings.copy(defaultTapDelayMs = it.toLong())) },
-                    valueRange = 80f..3000f,
-                )
-                Text(
-                    "Thời lượng nhấn giữ: ${settings.defaultHoldDurationMs}ms",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Slider(
-                    value = settings.defaultHoldDurationMs.toFloat(),
-                    onValueChange = { onUpdateSettings(settings.copy(defaultHoldDurationMs = it.toLong())) },
-                    valueRange = 250f..2000f,
-                )
-                Text(
-                    "Thời gian vuốt: ${settings.defaultSwipeDurationMs}ms",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Slider(
-                    value = settings.defaultSwipeDurationMs.toFloat(),
-                    onValueChange = { onUpdateSettings(settings.copy(defaultSwipeDurationMs = it.toLong())) },
-                    valueRange = 120f..1500f,
-                )
-                Text(
-                    "Tốc độ mặc định: ${String.format(Locale.getDefault(), "%.2fx", settings.defaultSpeed)}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Slider(
-                    value = settings.defaultSpeed,
-                    onValueChange = { onUpdateSettings(settings.copy(defaultSpeed = it)) },
-                    valueRange = 0.5f..3.0f,
-                    steps = 9,
-                )
-                Text(
-                    "Độ lệch ngẫu nhiên (Anti-detect): ±${settings.defaultJitterMs}ms · ±${settings.defaultJitterPx}px",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Slider(
-                    value = settings.defaultJitterPx.toFloat(),
-                    onValueChange = { onUpdateSettings(settings.copy(defaultJitterPx = it.toInt())) },
-                    valueRange = 0f..30f,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    NumericLongField(
+                        label = "Trễ chạm",
+                        value = settings.defaultTapDelayMs,
+                        onValueChange = { onUpdateSettings(settings.copy(defaultTapDelayMs = it)) },
+                        suffix = "ms",
+                        minValue = 0L,
+                        maxValue = 86_400_000L,
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_tap_delay_input",
+                    )
+                    NumericLongField(
+                        label = "Nhấn giữ",
+                        value = settings.defaultHoldDurationMs,
+                        onValueChange = { onUpdateSettings(settings.copy(defaultHoldDurationMs = it)) },
+                        suffix = "ms",
+                        minValue = 50L,
+                        maxValue = 60_000L,
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_hold_duration_input",
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    NumericLongField(
+                        label = "Thời gian vuốt",
+                        value = settings.defaultSwipeDurationMs,
+                        onValueChange = { onUpdateSettings(settings.copy(defaultSwipeDurationMs = it)) },
+                        suffix = "ms",
+                        minValue = 50L,
+                        maxValue = 60_000L,
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_swipe_duration_input",
+                    )
+                    NumericFloatField(
+                        label = "Tốc độ mặc định",
+                        value = settings.defaultSpeed,
+                        onValueChange = { onUpdateSettings(settings.copy(defaultSpeed = it)) },
+                        suffix = "x",
+                        minValue = 0.25f,
+                        maxValue = 10f,
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_speed_input",
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    NumericLongField(
+                        label = "Lệch thời gian",
+                        value = settings.defaultJitterMs,
+                        onValueChange = { onUpdateSettings(settings.copy(defaultJitterMs = it)) },
+                        suffix = "ms",
+                        minValue = 0L,
+                        maxValue = 5_000L,
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_jitter_ms_input",
+                    )
+                    NumericIntField(
+                        label = "Lệch tọa độ",
+                        value = settings.defaultJitterPx,
+                        onValueChange = { onUpdateSettings(settings.copy(defaultJitterPx = it)) },
+                        suffix = "px",
+                        minValue = 0,
+                        maxValue = 100,
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_jitter_px_input",
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    NumericIntField(
+                        label = "Số vòng mặc định",
+                        value = settings.defaultLoopCount,
+                        onValueChange = { onUpdateSettings(settings.copy(defaultLoopCount = it)) },
+                        suffix = "vòng",
+                        minValue = 1,
+                        maxValue = 99999,
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_loop_count_input",
+                    )
+                    NumericIntField(
+                        label = "Dừng sau",
+                        value = settings.defaultStopMinutes,
+                        onValueChange = { onUpdateSettings(settings.copy(defaultStopMinutes = it)) },
+                        suffix = "phút",
+                        minValue = 1,
+                        maxValue = 1440,
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_stop_minutes_input",
+                    )
+                }
                 Text("Điều kiện dừng mặc định", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StopCondition.entries.forEach { sc ->
                         FilterChip(
                             selected = settings.defaultStopCondition == sc,

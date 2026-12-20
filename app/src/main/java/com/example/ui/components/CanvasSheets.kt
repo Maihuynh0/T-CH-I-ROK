@@ -155,39 +155,52 @@ fun StepInspectorSheet(
                 }
             }
 
-            Text("Độ trễ trước khi chạy: ${draft.delayBeforeMs}ms", style = MaterialTheme.typography.bodySmall)
-            Slider(
-                value = draft.delayBeforeMs.toFloat(),
-                onValueChange = { draft = draft.copy(delayBeforeMs = it.toLong()) },
-                valueRange = 50f..5000f,
-            )
-
-            Text(
-                text = if (draft.actionType == StepActionType.SWIPE) {
-                    "Thời gian vuốt: ${draft.durationMs}ms"
-                } else {
-                    "Thời lượng nhấn giữ: ${draft.durationMs}ms"
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Slider(
-                value = draft.durationMs.toFloat(),
-                onValueChange = { draft = draft.copy(durationMs = it.toLong()) },
-                valueRange = 50f..2500f,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                NumericLongField(
+                    label = "Độ trễ trước",
+                    value = draft.delayBeforeMs,
+                    onValueChange = { draft = draft.copy(delayBeforeMs = it) },
+                    suffix = "ms",
+                    minValue = 0L,
+                    maxValue = 86_400_000L,
+                    modifier = Modifier.weight(1f),
+                    testTag = "step_delay_input",
+                )
+                NumericLongField(
+                    label = if (draft.actionType == StepActionType.SWIPE) "Thời gian vuốt" else "Thời lượng giữ",
+                    value = draft.durationMs,
+                    onValueChange = { draft = draft.copy(durationMs = it) },
+                    suffix = "ms",
+                    minValue = 20L,
+                    maxValue = 60_000L,
+                    modifier = Modifier.weight(1f),
+                    testTag = "step_duration_input",
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Lặp lại bước này", style = MaterialTheme.typography.bodyMedium)
+                NumericIntField(
+                    label = "Lặp lại bước này",
+                    value = draft.repeatCount,
+                    onValueChange = { draft = draft.copy(repeatCount = it) },
+                    suffix = "lần",
+                    minValue = 1,
+                    maxValue = 999,
+                    modifier = Modifier.weight(1f),
+                    testTag = "step_repeat_input",
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { draft = draft.copy(repeatCount = (draft.repeatCount - 1).coerceAtLeast(1)) }) {
                         Icon(Icons.Default.Remove, contentDescription = "Giảm số lần")
                     }
-                    Text("${draft.repeatCount}×", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { draft = draft.copy(repeatCount = (draft.repeatCount + 1).coerceAtMost(50)) }) {
+                    IconButton(onClick = { draft = draft.copy(repeatCount = (draft.repeatCount + 1).coerceAtMost(999)) }) {
                         Icon(Icons.Default.Add, contentDescription = "Tăng số lần")
                     }
                 }
@@ -262,25 +275,41 @@ fun ScriptSettingsSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text(
-                text = "Tốc độ phát: ${String.format(Locale.getDefault(), "%.2fx", draft.speedMultiplier)}",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Slider(
-                value = draft.speedMultiplier,
-                onValueChange = { draft = draft.copy(speedMultiplier = it) },
-                valueRange = 0.5f..4.0f,
-                steps = 13,
-            )
-            Text(
-                text = "Chống lặp ngẫu nhiên: ±${draft.jitterMs}ms · ±${draft.jitterPx}px",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Slider(
-                value = draft.jitterMs.toFloat(),
-                onValueChange = { draft = draft.copy(jitterMs = it.toLong()) },
-                valueRange = 0f..300f,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                NumericFloatField(
+                    label = "Tốc độ phát",
+                    value = draft.speedMultiplier,
+                    onValueChange = { draft = draft.copy(speedMultiplier = it) },
+                    suffix = "x",
+                    minValue = 0.25f,
+                    maxValue = 10f,
+                    modifier = Modifier.weight(1f),
+                    testTag = "script_speed_input",
+                )
+                NumericLongField(
+                    label = "Lệch thời gian",
+                    value = draft.jitterMs,
+                    onValueChange = { draft = draft.copy(jitterMs = it) },
+                    suffix = "ms",
+                    minValue = 0L,
+                    maxValue = 5_000L,
+                    modifier = Modifier.weight(1f),
+                    testTag = "script_jitter_ms_input",
+                )
+                NumericIntField(
+                    label = "Lệch vị trí",
+                    value = draft.jitterPx,
+                    onValueChange = { draft = draft.copy(jitterPx = it) },
+                    suffix = "px",
+                    minValue = 0,
+                    maxValue = 100,
+                    modifier = Modifier.weight(1f),
+                    testTag = "script_jitter_px_input",
+                )
+            }
 
             Text("Điều kiện dừng", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -295,16 +324,24 @@ fun ScriptSettingsSheet(
             if (draft.stopCondition == StopCondition.LOOPS) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Số vòng lặp", style = MaterialTheme.typography.bodyMedium)
+                    NumericIntField(
+                        label = "Số vòng lặp",
+                        value = draft.loopCount,
+                        onValueChange = { draft = draft.copy(loopCount = it) },
+                        suffix = "vòng",
+                        minValue = 1,
+                        maxValue = 99999,
+                        modifier = Modifier.weight(1f),
+                        testTag = "script_loop_count_input",
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { draft = draft.copy(loopCount = (draft.loopCount - 1).coerceAtLeast(1)) }) {
                             Icon(Icons.Default.Remove, contentDescription = "Giảm vòng")
                         }
-                        Text("${draft.loopCount}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { draft = draft.copy(loopCount = (draft.loopCount + 1).coerceAtMost(999)) }) {
+                        IconButton(onClick = { draft = draft.copy(loopCount = (draft.loopCount + 1).coerceAtMost(99999)) }) {
                             Icon(Icons.Default.Add, contentDescription = "Tăng vòng")
                         }
                     }
@@ -312,16 +349,24 @@ fun ScriptSettingsSheet(
             } else if (draft.stopCondition == StopCondition.DURATION) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Dừng sau (phút)", style = MaterialTheme.typography.bodyMedium)
+                    NumericIntField(
+                        label = "Dừng sau",
+                        value = draft.stopDurationMinutes,
+                        onValueChange = { draft = draft.copy(stopDurationMinutes = it) },
+                        suffix = "phút",
+                        minValue = 1,
+                        maxValue = 1440,
+                        modifier = Modifier.weight(1f),
+                        testTag = "script_duration_minutes_input",
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { draft = draft.copy(stopDurationMinutes = (draft.stopDurationMinutes - 5).coerceAtLeast(1)) }) {
                             Icon(Icons.Default.Remove, contentDescription = "Giảm phút")
                         }
-                        Text("${draft.stopDurationMinutes}p", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { draft = draft.copy(stopDurationMinutes = (draft.stopDurationMinutes + 5).coerceAtMost(240)) }) {
+                        IconButton(onClick = { draft = draft.copy(stopDurationMinutes = (draft.stopDurationMinutes + 5).coerceAtMost(1440)) }) {
                             Icon(Icons.Default.Add, contentDescription = "Tăng phút")
                         }
                     }

@@ -20,8 +20,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import android.widget.ImageButton
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.example.RokMacroApp
@@ -41,16 +42,20 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlin.math.hypot
 import kotlin.random.Random
 
 /**
- * Dịch vụ Trợ năng thực hiện chạm/nhấn giữ/vuốt thật trên toàn màn hình
- * và hiển thị thanh điều khiển nổi trên Rise of Kingdoms (thời gian ghi không giới hạn).
+ * Dịch vụ Trợ năng thực hiện chạm/nhấn giữ/vuốt thật trên toàn màn hình:
+ * - Ghi trực tiếp trong game (thời gian KHÔNG giới hạn, chuyển tiếp chạm thật xuống game)
+ * - Nút thu gọn thanh điều khiển thành nút tròn nhỏ kéo thả tự do
+ * - Nút Lưu trữ (📂) mở ngay danh sách bản lưu kịch bản/chuỗi trên màn hình game
+ * - Nút Thời gian (⏱) mở bảng nhập số chính xác (vòng lặp, tốc độ, ms, phút) ngay trên game
  */
 class RokAccessibilityService : AccessibilityService() {
 
@@ -64,8 +69,15 @@ class RokAccessibilityService : AccessibilityService() {
     private var btnPlayPause: TextView? = null
     private var btnRecord: TextView? = null
 
+    private var storagePanelView: View? = null
+    private var timingPanelView: View? = null
     private var captureOverlayView: View? = null
     private val markerViews = mutableListOf<View>()
+
+    private var isCollapsed = false
+    private var lastIsLandscape = false
+    private var storageShowCombos = false
+    private var defaultManualDurationMs = 80L
 
     private var activeScript: MacroScript = MacroScript(
         name = "Bản ghi trực tiếp",
@@ -86,8 +98,6 @@ class RokAccessibilityService : AccessibilityService() {
     private var recordStartMs = 0L
     private var lastTouchUpMs = 0L
 
-    private var lastIsLandscape = false
-
     override fun onServiceConnected() {
         super.onServiceConnected()
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -106,11 +116,9 @@ class RokAccessibilityService : AccessibilityService() {
         OverlayStateHolder.update { it.copy(isLandscape = nowLandscape) }
 
         if (controlBarView != null) {
+            closeFloatingPanels()
             if (orientationChanged) {
-                // Dựng lại thanh điều khiển theo hướng mới (Ngang -> thanh ngang gọn, Dọc -> thanh dọc)
-                controlBarView?.let { runCatching { windowManager.removeView(it) } }
-                controlBarView = null
-                controlBarParams = null
+                removeControlBar()
                 showFloatingBar()
             } else {
                 clampControlBarInsideScreen()
@@ -121,7 +129,6 @@ class RokAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // Chỉ nhận diện tên gói trò chơi mục tiêu để hiển thị nhãn VN / QT trên thanh nổi.
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val pkg = event.packageName?.toString() ?: return
             val tag = when (pkg) {
@@ -165,6 +172,7 @@ class RokAccessibilityService : AccessibilityService() {
         activeScript = script
         overlaySteps.clear()
         overlaySteps.addAll(script.steps.sortedBy { it.orderIndex })
+        isCollapsed = false
         showFloatingBar()
         refreshMarkers()
         updateBarUi()
@@ -181,6 +189,7 @@ class RokAccessibilityService : AccessibilityService() {
         activeCombination = combination
         comboScriptsMap = allScripts
         overlaySteps.clear()
+        isCollapsed = false
         showFloatingBar()
         clearMarkers()
         updateBarUi()
@@ -192,8 +201,8 @@ class RokAccessibilityService : AccessibilityService() {
     fun showOverlayEmptyForRecording() {
         activeCombination = null
         activeScript = MacroScript(
-            name = "Bản ghi mới",
-            description = "Ghi trực tiếp trên màn hình không giới hạn thời gian",
+            name = "Bản ghi trong game",
+            description = "Ghi trực tiếp trong game không giới hạn thời gian",
             mode = ScriptMode.RECORD,
             category = "Ghi lại",
             loopCount = 1,
@@ -203,6 +212,7 @@ class RokAccessibilityService : AccessibilityService() {
             stopCondition = StopCondition.LOOPS,
         )
         overlaySteps.clear()
+        isCollapsed = false
         showFloatingBar()
         clearMarkers()
         updateBarUi()
@@ -211,18 +221,20 @@ class RokAccessibilityService : AccessibilityService() {
     fun hideOverlay() {
         stopPlayback()
         stopRecording()
+        closeFloatingPanels()
         clearMarkers()
         removeCaptureOverlay()
-        controlBarView?.let { view ->
-            runCatching { windowManager.removeView(view) }
-        }
-        controlBarView = null
-        controlBarParams = null
+        removeControlBar()
         OverlayStateHolder.update { it.copy(isOverlayVisible = false) }
     }
 
+    private fun removeControlBar() {
+        controlBarView?.let { runCatching { windowManager.removeView(it) } }
+        controlBarView = null
+        controlBarParams = null
+    }
+
     private fun overlayWindowType(): Int {
-        // Ưu tiên TYPE_ACCESSIBILITY_OVERLAY để chạy mượt ngay trên game toàn màn hình.
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && Settings.canDrawOverlays(this)) {
@@ -251,8 +263,8 @@ class RokAccessibilityService : AccessibilityService() {
         val bar = controlBarView ?: return
         val params = controlBarParams ?: return
         val (sw, sh) = getScreenSizePx()
-        val bw = bar.width.takeIf { it > 0 } ?: dp(if (lastIsLandscape) 340 else 56)
-        val bh = bar.height.takeIf { it > 0 } ?: dp(if (lastIsLandscape) 56 else 360)
+        val bw = bar.width.takeIf { it > 0 } ?: dp(56)
+        val bh = bar.height.takeIf { it > 0 } ?: dp(56)
         params.x = params.x.coerceIn(0, (sw - bw).coerceAtLeast(0))
         params.y = params.y.coerceIn(0, (sh - bh).coerceAtLeast(0))
         runCatching { windowManager.updateViewLayout(bar, params) }
@@ -260,29 +272,10 @@ class RokAccessibilityService : AccessibilityService() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun showFloatingBar() {
-        if (controlBarView != null) {
-            OverlayStateHolder.update { it.copy(isOverlayVisible = true) }
-            return
-        }
+        removeControlBar()
         val (screenW, screenH) = getScreenSizePx()
         val isLand = screenW > screenH
         lastIsLandscape = isLand
-
-        val container = LinearLayout(this).apply {
-            orientation = if (isLand) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            if (isLand) {
-                setPadding(dp(8), dp(4), dp(8), dp(4))
-            } else {
-                setPadding(dp(6), dp(8), dp(6), dp(8))
-            }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(24).toFloat()
-                setColor(Color.parseColor("#E6121824"))
-                setStroke(dp(1), Color.parseColor("#99E5B24C"))
-            }
-        }
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -292,12 +285,60 @@ class RokAccessibilityService : AccessibilityService() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            if (isLand) {
-                x = (screenW * 0.22f).toInt().coerceAtLeast(dp(16))
-                y = dp(10)
+            if (isCollapsed) {
+                x = dp(10)
+                y = (screenH * 0.35f).toInt().coerceAtLeast(dp(40))
+            } else if (isLand) {
+                x = (screenW * 0.14f).toInt().coerceAtLeast(dp(12))
+                y = dp(8)
             } else {
-                x = dp(12)
-                y = (screenH * 0.22f).toInt().coerceAtLeast(dp(80))
+                x = dp(10)
+                y = (screenH * 0.18f).toInt().coerceAtLeast(dp(64))
+            }
+        }
+
+        if (isCollapsed) {
+            val bubble = buildCollapsedBubble(params)
+            runCatching {
+                windowManager.addView(bubble, params)
+                controlBarView = bubble
+                controlBarParams = params
+                OverlayStateHolder.update { it.copy(isOverlayVisible = true) }
+            }
+            return
+        }
+
+        val items = LinearLayout(this).apply {
+            orientation = if (isLand) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            if (isLand) {
+                setPadding(dp(6), dp(3), dp(6), dp(3))
+            } else {
+                setPadding(dp(4), dp(6), dp(4), dp(6))
+            }
+        }
+
+        val rootBar: View = if (isLand) {
+            HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(24).toFloat()
+                    setColor(Color.parseColor("#E6121824"))
+                    setStroke(dp(1), Color.parseColor("#AAE5B24C"))
+                }
+                addView(items)
+            }
+        } else {
+            ScrollView(this).apply {
+                isVerticalScrollBarEnabled = false
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(24).toFloat()
+                    setColor(Color.parseColor("#E6121824"))
+                    setStroke(dp(1), Color.parseColor("#AAE5B24C"))
+                }
+                addView(items)
             }
         }
 
@@ -307,50 +348,27 @@ class RokAccessibilityService : AccessibilityService() {
             textSize = 18f
             setTextColor(Color.parseColor("#E5B24C"))
             gravity = Gravity.CENTER
-            minWidth = dp(if (isLand) 30 else 42)
-            minHeight = dp(if (isLand) 40 else 26)
+            minWidth = dp(if (isLand) 28 else 40)
+            minHeight = dp(if (isLand) 38 else 26)
         }
-        var initX = 0
-        var initY = 0
-        var touchX = 0f
-        var touchY = 0f
-        dragHandle.setOnTouchListener { _, event ->
-            val (curW, curH) = getScreenSizePx()
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    initX = params.x
-                    initY = params.y
-                    touchX = event.rawX
-                    touchY = event.rawY
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val maxX = (curW - container.width).coerceAtLeast(0)
-                    val maxY = (curH - container.height).coerceAtLeast(0)
-                    params.x = (initX + (event.rawX - touchX)).toInt().coerceIn(0, maxX)
-                    params.y = (initY + (event.rawY - touchY)).toInt().coerceIn(0, maxY)
-                    runCatching { windowManager.updateViewLayout(container, params) }
-                    true
-                }
-                else -> false
-            }
-        }
-        container.addView(dragHandle)
+        attachDragListener(dragHandle, rootBar, params, onTap = null)
+        items.addView(dragHandle)
 
         // Status / Unlimited Record Timer Badge
         val badge = TextView(this).apply {
-            text = "0 pts"
+            text = "0đ"
             textSize = 10f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.parseColor("#9BA7BC"))
             gravity = Gravity.CENTER
-            setPadding(dp(2), dp(2), dp(2), dp(4))
+            setPadding(dp(3), dp(2), dp(3), dp(2))
         }
         statusBadgeText = badge
-        container.addView(badge)
+        items.addView(badge)
 
         // Play / Pause
         val playBtn = createBarButton("▶", "#34C77B") {
+            closeFloatingPanels()
             if (playbackJob?.isActive == true) {
                 togglePause()
             } else {
@@ -359,29 +377,27 @@ class RokAccessibilityService : AccessibilityService() {
             }
         }
         btnPlayPause = playBtn
-        container.addView(playBtn)
+        items.addView(playBtn)
 
         // Stop
-        container.addView(createBarButton("■", "#E05252") {
+        items.addView(createBarButton("■", "#E05252") {
             stopPlayback()
             if (isRecording) stopRecording()
             updateBarUi()
         })
 
-        // Record (Unlimited duration!)
+        // Record directly in game (unlimited duration!)
         val recBtn = createBarButton("●", "#FF6B6B") {
+            closeFloatingPanels()
             if (playbackJob?.isActive == true) stopPlayback()
-            if (isRecording) {
-                stopRecording()
-            } else {
-                startRecording()
-            }
+            if (isRecording) stopRecording() else startRecording()
         }
         btnRecord = recBtn
-        container.addView(recBtn)
+        items.addView(recBtn)
 
         // Add Manual Target
-        container.addView(createBarButton("+", "#E5B24C") {
+        items.addView(createBarButton("+", "#E5B24C") {
+            closeFloatingPanels()
             if (activeCombination != null) return@createBarButton
             if (isRecording) stopRecording()
             val idx = overlaySteps.size
@@ -395,7 +411,7 @@ class RokAccessibilityService : AccessibilityService() {
                     endX = (0.5f + offset).coerceIn(0.15f, 0.85f),
                     endY = (0.5f + offset).coerceIn(0.15f, 0.85f),
                     delayBeforeMs = 450L,
-                    durationMs = 80L,
+                    durationMs = defaultManualDurationMs,
                     repeatCount = 1,
                     label = "Điểm #${idx + 1}",
                 )
@@ -405,7 +421,8 @@ class RokAccessibilityService : AccessibilityService() {
         })
 
         // Add Swipe
-        container.addView(createBarButton("⇢", "#5B9BFF") {
+        items.addView(createBarButton("⇢", "#5B9BFF") {
+            closeFloatingPanels()
             if (activeCombination != null) return@createBarButton
             if (isRecording) stopRecording()
             val idx = overlaySteps.size
@@ -427,36 +444,131 @@ class RokAccessibilityService : AccessibilityService() {
             updateBarUi()
         })
 
-        // Save Script to Room
-        container.addView(createBarButton("💾", "#F5D27D") {
+        // Storage Drawer Button (mở các bản lưu ngay trên game!)
+        items.addView(createBarButton("📂", "#F5D27D") {
+            if (storagePanelView != null) closeFloatingPanels() else openStoragePanel()
+        })
+
+        // Numeric Timing Settings Button (nhập số thời gian trực tiếp!)
+        items.addView(createBarButton("⏱", "#B084F5") {
+            if (timingPanelView != null) closeFloatingPanels() else openTimingPanel()
+        })
+
+        // Save Script quickly
+        items.addView(createBarButton("💾", "#F5D27D") {
             saveOverlayScript()
         })
 
+        // Collapse button (thu gọn thanh điều khiển thành nút tròn nhỏ!)
+        items.addView(createBarButton(if (isLand) "▾" else "◂", "#CFD8E6") {
+            closeFloatingPanels()
+            isCollapsed = true
+            showFloatingBar()
+            updateBarUi()
+        })
+
         // Close Overlay
-        container.addView(createBarButton("✕", "#9BA7BC") {
+        items.addView(createBarButton("✕", "#9BA7BC") {
             hideOverlay()
         })
 
         runCatching {
-            windowManager.addView(container, params)
-            controlBarView = container
+            windowManager.addView(rootBar, params)
+            controlBarView = rootBar
             controlBarParams = params
             OverlayStateHolder.update { it.copy(isOverlayVisible = true) }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildCollapsedBubble(params: WindowManager.LayoutParams): View {
+        val size = dp(44)
+        val bubble = TextView(this).apply {
+            text = when {
+                isRecording -> "●"
+                playbackJob?.isActive == true -> "▶"
+                else -> "RoK"
+            }
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(
+                when {
+                    isRecording -> Color.parseColor("#FF5252")
+                    playbackJob?.isActive == true -> Color.parseColor("#34C77B")
+                    else -> Color.parseColor("#E5B24C")
+                }
+            )
+            width = size
+            height = size
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#E6121824"))
+                setStroke(dp(2), Color.parseColor(if (isRecording) "#FF5252" else "#E5B24C"))
+            }
+        }
+        statusBadgeText = null
+        btnPlayPause = null
+        btnRecord = null
+        attachDragListener(bubble, bubble, params) {
+            isCollapsed = false
+            showFloatingBar()
+            updateBarUi()
+        }
+        return bubble
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachDragListener(
+        handle: View,
+        moveTarget: View,
+        params: WindowManager.LayoutParams,
+        onTap: (() -> Unit)?,
+    ) {
+        var initX = 0
+        var initY = 0
+        var touchX = 0f
+        var touchY = 0f
+        var moved = false
+        handle.setOnTouchListener { _, event ->
+            val (curW, curH) = getScreenSizePx()
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initX = params.x
+                    initY = params.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - touchX
+                    val dy = event.rawY - touchY
+                    if (hypot(dx, dy) > 10f) moved = true
+                    val maxX = (curW - moveTarget.width).coerceAtLeast(0)
+                    val maxY = (curH - moveTarget.height).coerceAtLeast(0)
+                    params.x = (initX + dx).toInt().coerceIn(0, maxX)
+                    params.y = (initY + dy).toInt().coerceIn(0, maxY)
+                    runCatching { windowManager.updateViewLayout(moveTarget, params) }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) onTap?.invoke()
+                    true
+                }
+                else -> false
+            }
         }
     }
 
     private fun createBarButton(symbol: String, colorHex: String, onClick: () -> Unit): TextView {
         return TextView(this).apply {
             text = symbol
-            textSize = 18f
+            textSize = 16f
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor(colorHex))
-            width = dp(42)
-            height = dp(42)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.TRANSPARENT)
-            }
+            width = dp(38)
+            height = dp(38)
             setOnClickListener { onClick() }
         }
     }
@@ -465,6 +577,22 @@ class RokAccessibilityService : AccessibilityService() {
         mainHandler.post {
             val status = OverlayStateHolder.status.value
             val isRunning = playbackJob?.isActive == true
+            if (isCollapsed && controlBarView is TextView) {
+                val bubble = controlBarView as TextView
+                bubble.text = when {
+                    isRecording -> "●"
+                    isRunning -> "▶"
+                    else -> "RoK"
+                }
+                bubble.setTextColor(
+                    when {
+                        isRecording -> Color.parseColor("#FF5252")
+                        isRunning -> Color.parseColor("#34C77B")
+                        else -> Color.parseColor("#E5B24C")
+                    }
+                )
+                return@post
+            }
             btnPlayPause?.text = if (isRunning && !paused) "❚❚" else "▶"
             btnRecord?.setTextColor(
                 if (isRecording) Color.parseColor("#FF2E2E") else Color.parseColor("#FF8A8A")
@@ -486,7 +614,146 @@ class RokAccessibilityService : AccessibilityService() {
         }
     }
 
-    // ---- Unlimited Duration Real-Screen Touch Recorder ----
+    // ---- Floating Saved Storage Panel (no need to enter the app!) ----
+
+    private fun closeFloatingPanels() {
+        storagePanelView?.let { runCatching { windowManager.removeView(it) } }
+        storagePanelView = null
+        timingPanelView?.let { runCatching { windowManager.removeView(it) } }
+        timingPanelView = null
+    }
+
+    private fun openStoragePanel() {
+        closeFloatingPanels()
+        serviceScope.launch {
+            val repo = (application as RokMacroApp).repository
+            val scripts = repo.scriptsFlow.first()
+            val combos = repo.combinationsFlow.first()
+            val (sw, sh) = getScreenSizePx()
+            val panelW = (sw * if (sw > sh) 0.56f else 0.86f).toInt().coerceIn(dp(260), dp(460))
+            val panelH = (sh * if (sw > sh) 0.78f else 0.56f).toInt().coerceIn(dp(240), dp(480))
+
+            val view = FloatingPanelsHelper.buildStoragePanel(
+                context = this@RokAccessibilityService,
+                maxWidthPx = panelW,
+                maxHeightPx = panelH,
+                scripts = scripts,
+                combinations = combos,
+                initialTabCombos = storageShowCombos,
+                onSwitchTab = { showCombos ->
+                    storageShowCombos = showCombos
+                    openStoragePanel()
+                },
+                onRunScript = { script ->
+                    closeFloatingPanels()
+                    loadScriptAndShowOverlay(script, autoPlay = true)
+                },
+                onLoadScript = { script ->
+                    closeFloatingPanels()
+                    loadScriptAndShowOverlay(script, autoPlay = false)
+                    Toast.makeText(this@RokAccessibilityService, "Đã nạp \"${script.name}\"", Toast.LENGTH_SHORT).show()
+                },
+                onDeleteScript = { script ->
+                    serviceScope.launch {
+                        repo.deleteScript(script.id)
+                        openStoragePanel()
+                    }
+                },
+                onRunCombination = { combo ->
+                    closeFloatingPanels()
+                    loadCombinationAndShowOverlay(combo, scripts.associateBy { it.id }, autoPlay = true)
+                },
+                onDeleteCombination = { combo ->
+                    serviceScope.launch {
+                        repo.deleteCombination(combo.id)
+                        openStoragePanel()
+                    }
+                },
+                onClose = { closeFloatingPanels() },
+            )
+            val lp = WindowManager.LayoutParams(
+                panelW,
+                panelH,
+                overlayWindowType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.CENTER
+            }
+            runCatching {
+                windowManager.addView(view, lp)
+                storagePanelView = view
+            }
+        }
+    }
+
+    // ---- Floating Numeric Timing Panel (direct number entry right over game!) ----
+
+    private fun openTimingPanel() {
+        closeFloatingPanels()
+        val (sw, sh) = getScreenSizePx()
+        val panelW = (sw * if (sw > sh) 0.56f else 0.86f).toInt().coerceIn(dp(260), dp(460))
+        val panelH = (sh * if (sw > sh) 0.82f else 0.62f).toInt().coerceIn(dp(260), dp(520))
+        val cfg = FloatingTimingConfig(
+            name = activeScript.name,
+            loopCount = activeScript.loopCount,
+            speedMultiplier = activeScript.speedMultiplier,
+            defaultDelayMs = 0L,
+            defaultDurationMs = defaultManualDurationMs,
+            jitterMs = activeScript.jitterMs,
+            jitterPx = activeScript.jitterPx,
+            stopDurationMinutes = activeScript.stopDurationMinutes,
+            stopCondition = activeScript.stopCondition,
+        )
+        val view = FloatingPanelsHelper.buildTimingPanel(
+            context = this,
+            maxWidthPx = panelW,
+            maxHeightPx = panelH,
+            initial = cfg,
+            onApply = { updated, shouldSave ->
+                defaultManualDurationMs = updated.defaultDurationMs
+                activeScript = activeScript.copy(
+                    name = updated.name,
+                    loopCount = updated.loopCount,
+                    speedMultiplier = updated.speedMultiplier,
+                    jitterMs = updated.jitterMs,
+                    jitterPx = updated.jitterPx,
+                    stopCondition = updated.stopCondition,
+                    stopDurationMinutes = updated.stopDurationMinutes,
+                )
+                if (updated.defaultDelayMs > 0L) {
+                    for (i in overlaySteps.indices) {
+                        overlaySteps[i] = overlaySteps[i].copy(delayBeforeMs = updated.defaultDelayMs)
+                    }
+                }
+                closeFloatingPanels()
+                updateBarUi()
+                if (shouldSave) {
+                    saveOverlayScript()
+                } else {
+                    Toast.makeText(this, "Đã áp dụng thông số", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onClose = { closeFloatingPanels() },
+        )
+        // Không gắn FLAG_NOT_FOCUSABLE để bàn phím số hiện lên nhập trực tiếp được!
+        val lp = WindowManager.LayoutParams(
+            panelW,
+            panelH,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.CENTER
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        runCatching {
+            windowManager.addView(view, lp)
+            timingPanelView = view
+        }
+    }
+
+    // ---- Unlimited Direct In-Game Touch Recorder ----
 
     @SuppressLint("ClickableViewAccessibility")
     private fun startRecording() {
@@ -526,15 +793,15 @@ class RokAccessibilityService : AccessibilityService() {
                     val upRawY = event.rawY
                     val upTime = System.currentTimeMillis()
                     val holdMs = (upTime - downTime).coerceAtLeast(60L)
-                    // Không giới hạn thời gian chờ giữa các lần chạm!
                     val delaySinceLast = if (lastTouchUpMs == 0L) 350L else (downTime - lastTouchUpMs).coerceAtLeast(50L)
                     lastTouchUpMs = upTime
 
+                    val (curW, curH) = getScreenSizePx()
                     val dist = hypot(upRawX - downRawX, upRawY - downRawY)
-                    val nx1 = (downRawX / screenW).coerceIn(0.01f, 0.99f)
-                    val ny1 = (downRawY / screenH).coerceIn(0.01f, 0.99f)
-                    val nx2 = (upRawX / screenW).coerceIn(0.01f, 0.99f)
-                    val ny2 = (upRawY / screenH).coerceIn(0.01f, 0.99f)
+                    val nx1 = (downRawX / curW).coerceIn(0.01f, 0.99f)
+                    val ny1 = (downRawY / curH).coerceIn(0.01f, 0.99f)
+                    val nx2 = (upRawX / curW).coerceIn(0.01f, 0.99f)
+                    val ny2 = (upRawY / curH).coerceIn(0.01f, 0.99f)
 
                     val step = when {
                         dist > 36f -> MacroStep(
@@ -545,7 +812,7 @@ class RokAccessibilityService : AccessibilityService() {
                             endX = nx2,
                             endY = ny2,
                             delayBeforeMs = delaySinceLast,
-                            durationMs = holdMs.coerceIn(120L, 5000L),
+                            durationMs = holdMs.coerceIn(120L, 10_000L),
                             label = "Vuốt #${overlaySteps.size + 1}",
                         )
                         holdMs >= 380L -> MacroStep(
@@ -556,7 +823,7 @@ class RokAccessibilityService : AccessibilityService() {
                             endX = nx1,
                             endY = ny1,
                             delayBeforeMs = delaySinceLast,
-                            durationMs = holdMs.coerceIn(380L, 10_000L),
+                            durationMs = holdMs.coerceIn(380L, 20_000L),
                             label = "Giữ #${overlaySteps.size + 1}",
                         )
                         else -> MacroStep(
@@ -573,14 +840,15 @@ class RokAccessibilityService : AccessibilityService() {
                     }
                     overlaySteps.add(step)
                     OverlayStateHolder.update { it.copy(recordedStepCount = overlaySteps.size) }
+                    showRecordRipple(downRawX, downRawY)
 
-                    // Cho phép thao tác xuyên qua xuống game Rise of Kingdoms ngay lập tức
+                    // Chuyển tiếp cử chỉ thật xuyên xuống Rise of Kingdoms ngay lập tức
                     val passParams = (view.layoutParams as WindowManager.LayoutParams).apply {
                         flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                     }
                     runCatching { windowManager.updateViewLayout(view, passParams) }
                     serviceScope.launch {
-                        dispatchStepGesture(step, screenW, screenH, jitterPx = 0)
+                        dispatchStepGesture(step, curW, curH, jitterPx = 0)
                         delay(40L)
                         if (isRecording && captureOverlayView === view) {
                             val restoreParams = (view.layoutParams as WindowManager.LayoutParams).apply {
@@ -595,7 +863,6 @@ class RokAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Đặt lớp bắt chạm bên dưới thanh điều khiển nổi bằng cách add trước rồi re-add control bar lên trên
         runCatching {
             windowManager.addView(overlay, params)
             captureOverlayView = overlay
@@ -612,10 +879,9 @@ class RokAccessibilityService : AccessibilityService() {
                 isRecording = true,
                 recordingElapsedMs = 0L,
                 recordedStepCount = overlaySteps.size,
-                statusText = "Đang ghi không giới hạn...",
+                statusText = "Đang ghi trực tiếp trong game...",
             )
         }
-        // Bộ đếm thời gian ghi chạy vô hạn (không có timeout tự dừng)
         recordingTimerJob?.cancel()
         recordingTimerJob = serviceScope.launch {
             while (isActive && isRecording) {
@@ -625,7 +891,33 @@ class RokAccessibilityService : AccessibilityService() {
                 delay(500L)
             }
         }
-        Toast.makeText(this, "Đang ghi (không giới hạn thời gian). Bấm ● để dừng.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Đang ghi trực tiếp trong game (vô hạn). Bấm ● để dừng.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showRecordRipple(rawX: Float, rawY: Float) {
+        val sz = dp(28)
+        val dot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#55FF5252"))
+                setStroke(dp(2), Color.parseColor("#FFFF6B6B"))
+            }
+        }
+        val lp = WindowManager.LayoutParams(
+            sz,
+            sz,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (rawX - sz / 2f).toInt().coerceAtLeast(0)
+            y = (rawY - sz / 2f).toInt().coerceAtLeast(0)
+        }
+        runCatching {
+            windowManager.addView(dot, lp)
+            mainHandler.postDelayed({ runCatching { windowManager.removeView(dot) } }, 280L)
+        }
     }
 
     private fun stopRecording() {
@@ -646,9 +938,7 @@ class RokAccessibilityService : AccessibilityService() {
     }
 
     private fun removeCaptureOverlay() {
-        captureOverlayView?.let { view ->
-            runCatching { windowManager.removeView(view) }
-        }
+        captureOverlayView?.let { runCatching { windowManager.removeView(it) } }
         captureOverlayView = null
     }
 
@@ -738,7 +1028,7 @@ class RokAccessibilityService : AccessibilityService() {
         markerViews.clear()
     }
 
-    // ---- Real Gesture Playback Engine ----
+    // ---- Real Gesture Playback ----
 
     private fun startPlayback() {
         val combo = activeCombination
@@ -778,8 +1068,7 @@ class RokAccessibilityService : AccessibilityService() {
                             val jitter = if (snapshotScript.jitterMs > 0) {
                                 Random.nextLong(-snapshotScript.jitterMs, snapshotScript.jitterMs + 1L)
                             } else 0L
-                            val delayMs = ((step.delayBeforeMs + jitter) / speed).toLong().coerceAtLeast(50L)
-                            responsiveDelay(delayMs)
+                            responsiveDelay(((step.delayBeforeMs + jitter) / speed).toLong().coerceAtLeast(50L))
                             if (!isActive || System.currentTimeMillis() >= deadlineMs) return@forEachIndexed
                             waitIfPaused()
 
@@ -975,7 +1264,7 @@ class RokAccessibilityService : AccessibilityService() {
                 }
                 val dur = when (step.actionType) {
                     StepActionType.TAP -> step.durationMs.coerceIn(30L, 250L)
-                    StepActionType.LONG_PRESS -> step.durationMs.coerceIn(350L, 15_000L)
+                    StepActionType.LONG_PRESS -> step.durationMs.coerceIn(350L, 20_000L)
                     StepActionType.SWIPE -> step.durationMs.coerceIn(80L, 10_000L)
                     else -> 80L
                 }

@@ -65,6 +65,9 @@ import com.example.data.Combination
 import com.example.data.CombinationEntry
 import com.example.data.MacroScript
 import com.example.data.StopCondition
+import com.example.ui.components.NumericFloatField
+import com.example.ui.components.NumericIntField
+import com.example.ui.components.NumericLongField
 import com.example.ui.theme.RokTheme
 import java.util.Locale
 
@@ -436,25 +439,41 @@ fun CombinationEditorScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text("Điều khiển chuỗi nâng cao", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Tốc độ chung: ${String.format(Locale.getDefault(), "%.2fx", draft.globalSpeed)}",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Slider(
-                            value = draft.globalSpeed,
-                            onValueChange = { draft = draft.copy(globalSpeed = it) },
-                            valueRange = 0.5f..4.0f,
-                            steps = 13,
-                        )
-                        Text(
-                            "Ngẫu nhiên thời gian chống lặp: ±${draft.jitterMs}ms · Tọa độ: ±${draft.jitterPx}px",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Slider(
-                            value = draft.jitterMs.toFloat(),
-                            onValueChange = { draft = draft.copy(jitterMs = it.toLong()) },
-                            valueRange = 0f..250f,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            NumericFloatField(
+                                label = "Tốc độ",
+                                value = draft.globalSpeed,
+                                onValueChange = { draft = draft.copy(globalSpeed = it) },
+                                suffix = "x",
+                                minValue = 0.25f,
+                                maxValue = 10f,
+                                modifier = Modifier.weight(1f),
+                                testTag = "combo_global_speed_input",
+                            )
+                            NumericLongField(
+                                label = "Lệch thời gian",
+                                value = draft.jitterMs,
+                                onValueChange = { draft = draft.copy(jitterMs = it) },
+                                suffix = "ms",
+                                minValue = 0L,
+                                maxValue = 5_000L,
+                                modifier = Modifier.weight(1f),
+                                testTag = "combo_jitter_ms_input",
+                            )
+                            NumericIntField(
+                                label = "Lệch px",
+                                value = draft.jitterPx,
+                                onValueChange = { draft = draft.copy(jitterPx = it) },
+                                suffix = "px",
+                                minValue = 0,
+                                maxValue = 100,
+                                modifier = Modifier.weight(1f),
+                                testTag = "combo_jitter_px_input",
+                            )
+                        }
                         Text("Điều kiện dừng", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StopCondition.entries.forEach { sc ->
@@ -468,23 +487,27 @@ fun CombinationEditorScreen(
                         if (draft.stopCondition == StopCondition.LOOPS) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text("Số vòng lặp toàn chuỗi", style = MaterialTheme.typography.bodyMedium)
+                                NumericIntField(
+                                    label = "Số vòng lặp toàn chuỗi",
+                                    value = draft.loopCount,
+                                    onValueChange = { draft = draft.copy(loopCount = it) },
+                                    suffix = "vòng",
+                                    minValue = 1,
+                                    maxValue = 99999,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "combo_loop_count_input",
+                                )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(onClick = {
                                         draft = draft.copy(loopCount = (draft.loopCount - 1).coerceAtLeast(1))
                                     }) {
                                         Icon(Icons.Default.Remove, contentDescription = "Giảm vòng")
                                     }
-                                    Text(
-                                        "${draft.loopCount}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
                                     IconButton(onClick = {
-                                        draft = draft.copy(loopCount = (draft.loopCount + 1).coerceAtMost(999))
+                                        draft = draft.copy(loopCount = (draft.loopCount + 1).coerceAtMost(99999))
                                     }) {
                                         Icon(Icons.Default.Add, contentDescription = "Tăng vòng")
                                     }
@@ -493,23 +516,27 @@ fun CombinationEditorScreen(
                         } else if (draft.stopCondition == StopCondition.DURATION) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Text("Thời gian chạy (phút)", style = MaterialTheme.typography.bodyMedium)
+                                NumericIntField(
+                                    label = "Thời gian chạy",
+                                    value = draft.stopDurationMinutes,
+                                    onValueChange = { draft = draft.copy(stopDurationMinutes = it) },
+                                    suffix = "phút",
+                                    minValue = 1,
+                                    maxValue = 1440,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "combo_duration_minutes_input",
+                                )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(onClick = {
                                         draft = draft.copy(stopDurationMinutes = (draft.stopDurationMinutes - 5).coerceAtLeast(1))
                                     }) {
                                         Icon(Icons.Default.Remove, contentDescription = "Giảm phút")
                                     }
-                                    Text(
-                                        "${draft.stopDurationMinutes}p",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
                                     IconButton(onClick = {
-                                        draft = draft.copy(stopDurationMinutes = (draft.stopDurationMinutes + 5).coerceAtMost(240))
+                                        draft = draft.copy(stopDurationMinutes = (draft.stopDurationMinutes + 5).coerceAtMost(1440))
                                     }) {
                                         Icon(Icons.Default.Add, contentDescription = "Tăng phút")
                                     }
@@ -612,43 +639,47 @@ fun CombinationEditorScreen(
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Lặp: ${entry.repeatCount}×", style = MaterialTheme.typography.bodySmall)
-                            Row {
-                                IconButton(onClick = {
+                            NumericIntField(
+                                label = "Lặp",
+                                value = entry.repeatCount,
+                                onValueChange = { v ->
                                     val list = draft.entries.toMutableList()
-                                    list[index] = entry.copy(repeatCount = (entry.repeatCount - 1).coerceAtLeast(1))
+                                    list[index] = entry.copy(repeatCount = v)
                                     draft = draft.copy(entries = list)
-                                }) {
-                                    Icon(Icons.Default.Remove, contentDescription = "Giảm lặp")
-                                }
-                                IconButton(onClick = {
+                                },
+                                suffix = "×",
+                                minValue = 1,
+                                maxValue = 999,
+                                modifier = Modifier.weight(1f),
+                            )
+                            NumericLongField(
+                                label = "Nghỉ sau",
+                                value = entry.delayAfterMs,
+                                onValueChange = { v ->
                                     val list = draft.entries.toMutableList()
-                                    list[index] = entry.copy(repeatCount = (entry.repeatCount + 1).coerceAtMost(50))
+                                    list[index] = entry.copy(delayAfterMs = v)
                                     draft = draft.copy(entries = list)
-                                }) {
-                                    Icon(Icons.Default.Add, contentDescription = "Tăng lặp")
-                                }
-                            }
-                            Text("Nghỉ: ${entry.delayAfterMs}ms", style = MaterialTheme.typography.bodySmall)
-                            Row {
-                                IconButton(onClick = {
+                                },
+                                suffix = "ms",
+                                minValue = 0L,
+                                maxValue = 3_600_000L,
+                                modifier = Modifier.weight(1.3f),
+                            )
+                            NumericFloatField(
+                                label = "Tốc độ",
+                                value = entry.speedMultiplier,
+                                onValueChange = { v ->
                                     val list = draft.entries.toMutableList()
-                                    list[index] = entry.copy(delayAfterMs = (entry.delayAfterMs - 200L).coerceAtLeast(0L))
+                                    list[index] = entry.copy(speedMultiplier = v)
                                     draft = draft.copy(entries = list)
-                                }) {
-                                    Icon(Icons.Default.Remove, contentDescription = "Giảm nghỉ")
-                                }
-                                IconButton(onClick = {
-                                    val list = draft.entries.toMutableList()
-                                    list[index] = entry.copy(delayAfterMs = (entry.delayAfterMs + 200L).coerceAtMost(30_000L))
-                                    draft = draft.copy(entries = list)
-                                }) {
-                                    Icon(Icons.Default.Add, contentDescription = "Tăng nghỉ")
-                                }
-                            }
+                                },
+                                suffix = "x",
+                                minValue = 0.25f,
+                                maxValue = 10f,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
